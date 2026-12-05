@@ -1,0 +1,5 @@
+import {openDB,hashPassword,audit} from './db.mjs';
+const [email,name]=process.argv.slice(2);const password=process.env.IEC_ADMIN_PASSWORD;
+if(!email||!email.includes('@')||!name||!password||password.length<14){console.error('Usage: set IEC_ADMIN_PASSWORD (14+ characters) in your environment; npm run admin -- admin@example.com "Administrator"');process.exit(1)}
+const db=openDB();const existing=db.prepare("SELECT * FROM users WHERE kind='admin'").get();
+if(existing){if(existing.email.toLowerCase()!==email.toLowerCase()){console.error('Admin already exists. Recovery must use its existing email.');process.exit(1)}db.prepare('UPDATE users SET password=?,active=1 WHERE id=?').run(hashPassword(password),existing.id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(existing.id);audit(db,existing.id,'admin.password_reset',existing.id);console.log('Admin password reset; sessions revoked.');}else{const id=db.prepare("INSERT INTO users(email,name,kind,password) VALUES(?,?,'admin',?)").run(email.toLowerCase(),name,hashPassword(password)).lastInsertRowid;audit(db,Number(id),'admin.bootstrap',Number(id));console.log('Single administrator created.');}db.close();
